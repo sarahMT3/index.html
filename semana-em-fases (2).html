@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ano em fases</title>
+<style>
+  :root{color-scheme:light dark;--txt:#2f2b33;--borda:#d8d3dc;--caixa:transparent;--sel:#eadcf3;--suave:#6d6672;--ouro:#a56b00}
+  @media(prefers-color-scheme:dark){:root{--txt:#fff;--borda:#46414c;--sel:#3c2d45;--suave:#b8aec0;--ouro:#ffe3a3}}
+  body{margin:0;padding:12px;background:transparent;color:var(--txt);font:15px Georgia,serif}
+  h2{font-size:19px;margin:16px 0 10px;text-align:center}
+  button,input,textarea{font:inherit;color:inherit}
+  textarea.novo{color:var(--txt)}
+  .caixa .ok[aria-pressed=true]~textarea.novo{color:var(--suave)}
+  button{background:none;border:1px solid var(--borda);border-radius:8px;cursor:pointer}
+  :focus-visible{outline:2px solid #c9a6dd}
+  #meses{display:grid;grid-template-columns:repeat(auto-fit,minmax(56px,1fr));gap:8px}
+  #meses button{padding:8px 0}
+  #meses button[aria-pressed=true]{background:var(--sel);border-color:#8c6aa8}
+  .nav{display:flex;align-items:center;gap:8px}
+  .nav h2{flex:1;padding-left:88px}
+  @media(max-width:520px){.nav h2{padding-left:0}}
+  .nav button{min-width:36px;height:36px}
+  #dias{display:grid;grid-template-columns:var(--col,repeat(3,minmax(0,1fr)));gap:10px}
+  .dia{border:1px solid var(--borda);border-radius:10px;padding:10px}
+  .dia.hoje{border-color:#c9a6dd}
+  .item{display:flex;gap:6px;align-items:start;margin-top:8px}
+  .item span{flex:1;overflow-wrap:anywhere}
+  .item input:checked+span{text-decoration:line-through;color:var(--suave)}
+  .item button{border:0;color:var(--suave)}
+  .novo{width:100%;box-sizing:border-box;margin-top:8px;background:var(--caixa);border:1px solid var(--borda);border-radius:6px;padding:6px}
+  .caixa{position:relative}
+  .caixa .novo{padding-right:36px}
+  .caixa .ok{position:absolute;right:5px;top:calc(50% + 4px);transform:translateY(-50%);width:24px;height:24px;padding:0;border:0;border-radius:50%;background:#55515a;color:#d0ccd4}
+  .caixa .ok[aria-pressed=true]{background:#3f9d5a;color:#fff}
+  .caixa .ok[aria-pressed=true]~.novo{text-decoration:line-through;color:var(--suave)}
+  .mais{width:100%;margin-top:8px;padding:5px;border-style:dashed;color:var(--suave)}
+  .dia{position:relative;min-width:0}
+  .alca{position:absolute;top:0;bottom:0;right:-9px;width:8px;cursor:col-resize;touch-action:none;border-radius:4px}
+  .alca:hover,.alca:focus-visible{background:#8c6aa8}
+  @media(max-width:520px){#dias{grid-template-columns:1fr}.alca{display:none}}
+  .topo{display:flex;justify-content:space-between;align-items:center}
+  .topo button{border:0;color:var(--suave);font-size:13px}
+  .item .lixo,.linha .lixo{flex:none;border:0;padding:0 2px}
+  .linha{display:flex;gap:6px;align-items:center}
+  .linha .caixa{flex:1;min-width:0}
+  #voltar{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  #voltar button{padding:6px 12px;border-style:dashed;color:var(--suave)}
+  *{box-sizing:border-box}
+  html,body{max-width:100%;overflow-x:hidden}
+  .topo{flex-wrap:wrap;gap:2px 6px}
+  .caixa .novo{display:block;resize:none;overflow:hidden;line-height:1.4}
+  #aviso{color:#e0a3a3}
+</style>
+</head>
+<body>
+<h2>☾ Ano em fases</h2>
+<div id="meses"></div>
+<div class="nav">
+  <h2 id="titulo"></h2>
+  <button id="ant" aria-label="Semana anterior">‹</button>
+  <button id="prox" aria-label="Próxima semana">›</button>
+</div>
+<div id="dias"></div>
+<div id="voltar"></div>
+<p id="aviso" role="status"></p>
+<script>
+const PAGINA=(new URLSearchParams(location.search).get('pagina')||'').toLowerCase();
+const CHAVE='semanas-v1'+(PAGINA?':'+PAGINA:''), NOMES=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+const DIAS=['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'];
+const $=id=>document.getElementById(id);
+const mais=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
+const segunda=d=>mais(d,-((d.getDay()+6)%7));
+const iso=d=>[d.getFullYear(),d.getMonth()+1,d.getDate()].join('-');
+let dados={};
+try{dados=JSON.parse(localStorage.getItem(CHAVE))||{}}catch(e){}
+const hoje=new Date();
+let semana=segunda(hoje.getFullYear()<2027?new Date(2027,0,4):hoje);
+
+function salvar(){
+  try{localStorage.setItem(CHAVE,JSON.stringify(dados))}
+  catch(e){$('aviso').textContent='Este navegador não deixou salvar. As tarefas somem ao fechar.'}
+}
+function el(tag,props){return Object.assign(document.createElement(tag),props)}
+
+function altura(t){t.style.height='auto';t.style.height=t.scrollHeight+2+'px'}
+function alturas(){document.querySelectorAll('textarea.novo').forEach(altura)}
+function larguras(){
+  const l=dados.larg||[1,1,1];
+  $('dias').style.setProperty('--col',l.map(v=>`minmax(0,${v}fr)`).join(' '));
+}
+function ajustar(n,inicio,delta){
+  const soma=inicio[n]+inicio[n+1], a=Math.min(soma-.5,Math.max(.5,inicio[n]+delta));
+  dados.larg=[...inicio];dados.larg[n]=a;dados.larg[n+1]=soma-a;
+  larguras();alturas();
+}
+function alcas(){
+  [...$('dias').children].forEach((card,i)=>{
+    const n=i%3;
+    // [lado, divisória, sentido]
+    [[['left',0,-1],['right',0,1]],[['left',0,1],['right',1,1]],[['left',1,1],['right',1,-1]]][n].forEach(([lado,div,sinal])=>{
+    const h=el('div',{className:'alca',tabIndex:0,title:'Arraste para ajustar a largura',ariaLabel:'Ajustar largura da coluna '+(n+1)});
+    h.style[lado]='-9px';h.style[lado==='left'?'right':'left']='auto';
+    h.setAttribute('role','separator');
+    h.onpointerdown=e=>{
+      e.preventDefault();h.setPointerCapture(e.pointerId);
+      const x=e.clientX, inicio=[...(dados.larg||[1,1,1])], fr=$('dias').clientWidth/3;
+      h.onpointermove=m=>ajustar(div,inicio,sinal*(m.clientX-x)/fr);
+      h.onlostpointercapture=()=>{h.onpointermove=null;salvar()};
+    };
+    h.onkeydown=e=>{
+      const d={ArrowLeft:-.1,ArrowRight:.1}[e.key];
+      if(d){e.preventDefault();ajustar(div,[...(dados.larg||[1,1,1])],sinal*d);salvar()}
+    };
+    card.append(h);
+    });
+  });
+}
+function desenhar(){
+  const meio=mais(semana,3), fim=mais(semana,6);
+  $('meses').replaceChildren(...NOMES.map((n,i)=>{
+    const b=el('button',{textContent:(i===meio.getMonth()?'● ':'○ ')+n});
+    b.setAttribute('aria-pressed',i===meio.getMonth());
+    b.onclick=()=>{const d=new Date(meio.getFullYear(),i,1);semana=mais(d,(8-d.getDay())%7);desenhar()};
+    return b;
+  }));
+  $('titulo').textContent=`★ Semana ${semana.getDate()}/${semana.getMonth()+1} a ${fim.getDate()}/${fim.getMonth()+1}`;
+  const fora=dados.fora||[];
+  $('voltar').replaceChildren(...fora.map(i=>{
+    const b=el('button',{textContent:'+ adicionar '+DIAS[i]});
+    b.onclick=()=>{dados.fora=fora.filter(v=>v!==i);salvar();desenhar()};
+    return b;
+  }));
+  $('dias').replaceChildren(...DIAS.map((nome,i)=>{
+    if(fora.includes(i))return '';
+    const data=mais(semana,i), k=iso(data), lista=dados[k]||[];
+    const card=el('div',{className:'dia'+(k===iso(hoje)?' hoje':''),});
+    const topo=el('div',{className:'topo'});
+    const tirar=el('button',{textContent:'remover dia',ariaLabel:'Remover '+nome});
+    tirar.onclick=()=>{dados.fora=[...fora,i].sort();salvar();desenhar()};
+    topo.append(el('span',{textContent:`${nome} ${data.getDate()}`}),tirar);
+    card.append(topo);
+    lista.forEach((t,j)=>{
+      const linha=el('label',{className:'item'});
+      const c=el('input',{type:'checkbox',checked:t.ok});
+      c.onchange=()=>{t.ok=c.checked;salvar()};
+      const x=el('button',{className:'lixo',textContent:'🗑',ariaLabel:'Apagar '+t.txt});
+      x.onclick=e=>{e.preventDefault();lista.splice(j,1);salvar();desenhar()};
+      linha.append(x,c,el('span',{textContent:t.txt}));
+      card.append(linha);
+    });
+    let caixas=dados['c'+k]||[];
+    if(!Array.isArray(caixas))caixas=[caixas];
+    if(!caixas.length)caixas.push({txt:'',ok:false});
+    const gravar=()=>{dados['c'+k]=caixas;salvar()};
+    const focar=n=>{desenhar();$('n'+i+'-'+n).focus()};
+    const criar=()=>{caixas.push({txt:'',ok:false});gravar();focar(caixas.length-1)};
+    caixas.forEach((cx,n)=>{
+      const novo=el('textarea',{rows:1,className:'novo',value:cx.txt,placeholder:'+ tema',ariaLabel:`Tema ${n+1} de ${nome}`,id:`n${i}-${n}`});
+      const ok=el('button',{className:'ok',textContent:'✓',ariaLabel:`Concluir tema ${n+1} de ${nome}`});
+      ok.setAttribute('aria-pressed',cx.ok);
+      const marcar=()=>{ok.setAttribute('aria-pressed',cx.ok);gravar()};
+      novo.oninput=()=>{altura(novo);cx.txt=novo.value;if(!cx.txt)cx.ok=false;marcar()};
+      novo.onkeydown=e=>{
+        if(e.key==='Enter'){e.preventDefault();if(novo.value.trim())criar()}
+        else if(e.key==='Backspace'&&!novo.value&&caixas.length>1){e.preventDefault();caixas.splice(n,1);gravar();focar(Math.max(0,n-1))}
+      };
+      ok.onclick=()=>{if(!novo.value.trim())return novo.focus();cx.ok=!cx.ok;marcar()};
+      const caixa=el('div',{className:'caixa'});
+      caixa.append(ok,novo);
+      const lixo=el('button',{className:'lixo',textContent:'🗑',ariaLabel:`Excluir tema ${n+1} de ${nome}`});
+      lixo.onclick=()=>{caixas.splice(n,1);gravar();desenhar()};
+      const fileira=el('div',{className:'linha'});
+      fileira.append(lixo,caixa);
+      card.append(fileira);
+    });
+    const mais1=el('button',{className:'mais',textContent:'+ adicionar tema'});
+    mais1.onclick=criar;
+    card.append(mais1);
+    return card;
+  }).filter(Boolean));
+  larguras();alcas();alturas();
+}
+$('ant').onclick=()=>{semana=mais(semana,-7);desenhar()};
+$('prox').onclick=()=>{semana=mais(semana,7);desenhar()};
+desenhar();
+window.addEventListener('resize',alturas);
+</script>
+</body>
+</html>
